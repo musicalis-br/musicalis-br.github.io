@@ -1,5 +1,5 @@
 /**
- * MUSICALIS • Banco de dados dos alunos + automações • versão 6 (conta em até 3 aparelhos)
+ * MUSICALIS • Banco de dados dos alunos + automações • versão 7 (conta em até 3 aparelhos + tabela de pagamentos)
  * Já vem preenchido: só colar no Apps Script da planilha "MUSICALIS Alunos", salvar e implantar.
  */
 const TOKEN = 'TROQUE';
@@ -57,6 +57,8 @@ function doPost(e) {
     if (q.kiwify) { if (q.kiwify !== KIWIFY_CHAVE) return json_({ erro: 'chave inválida' }); return json_(kiwify_(d)); }
     if ((d.acao === 'lead' || d.acao === 'evento' || /^aparelho/.test(d.acao || '')) && !limite_(d.email)) return json_({ erro: 'limite de envios' });
     if (/^(conta|senha|cofre)_/.test(d.acao || '') && !limite_('c_' + d.email)) return json_({ erro: 'limite de envios' });
+    if (d.acao === 'pag_aviso') { if (!limite_('p_' + d.email)) return json_({ erro: 'limite de envios' }); return json_(pagAviso_(d)); }
+    if (d.acao === 'pag_status' || d.acao === 'pag_lista') { if (d.token !== TOKEN) return json_({ erro: 'token inválido' }); return json_(d.acao === 'pag_status' ? pagStatus_(d) : pagLista_()); }
     if (d.acao === 'conta_sal') return json_(contaSal_(d));
     if (d.acao === 'conta_entrar') return json_(contaEntrar_(d));
     if (d.acao === 'conta_salvar') return json_(contaSalvar_(d));
@@ -196,6 +198,7 @@ function automacaoDiaria() {
     'Olá, ' + primeiro_(a.nome) + '! Seu teste do MUSICALIS terminou. Quer continuar de onde parou? Seu progresso está guardado. Te mando as opções de plano?'))));
   S.push(sec('😴 Sem estudar há 5 dias', sumidos.map(a => item_(a, 'Último acesso ' + fmt_(a.ultimoAcesso) + ' • módulo ' + (a.modulo || '—'),
     'Olá, ' + primeiro_(a.nome) + '! Sentimos sua falta no MUSICALIS 🎷 15 minutinhos hoje já fazem diferença. Seu próximo passo: ' + (a.modulo || 'o próximo exercício') + '.'))));
+  S.push(secaoPagamentos_(sec));
   const debito = A.filter(a => /mensal|trimestral|semestral|anual|escola|parcelado/.test(a.plano) && a.vencimento && dias_(a.vencimento) !== null && dias_(a.vencimento) <= 2 && dias_(a.vencimento) >= -30);
   S.push(sec('💸 Vencendo ou em débito', debito.map(a => { const d = dias_(a.vencimento), parc = a.plano === 'parcelado';
     return item_(a, (parc ? 'Vitalício parcelado' : 'Plano ' + a.plano) + ' • ' + (d < 0 ? 'EM ATRASO há ' + (-d) + ' dia(s) (venceu ' + fmt_(a.vencimento) + ') • funções pagas bloqueadas no app' : d === 0 ? 'vence HOJE' : 'vence em ' + d + ' dia(s) (' + fmt_(a.vencimento) + ')'),
@@ -420,3 +423,60 @@ function senhaNova_(d) { const email = txt_(d.email, 120).toLowerCase().trim(), 
 function cofreObter_(d) { const email = txt_(d.email, 120).toLowerCase().trim(); const r = linhaConta_(email); return { ok: true, status: 'ok', cofre: r.c && r.c.cofre ? String(r.c.cofre) : '' }; }
 function cofreSalvar_(d) { const email = txt_(d.email, 120).toLowerCase().trim(), cf = String(d.cofre || ''); if (!emailOk_(email) || cf.length > 4000 || !/^\{"s":/.test(cf)) return { erro: 'dados inválidos' };
   const r = linhaConta_(email); if (r.c) r.sh.getRange(r.linha, 9).setValue(cf); else r.sh.appendRow([email, '', '', 'Criador', '', '', '', '', cf, new Date(), new Date(), 0]); return { ok: true, status: 'ok' }; }
+
+
+/* ================= PAGAMENTOS: tabela única de quem pagou, quem está pendente e as condições (v7) =================
+   Cada "Enviar comprovante" das páginas de pagamento cria uma linha "Comprovante enviado".
+   Quando o professor confirma no app, a linha vira "Pago" (ou "Não recebido"); parcelas seguintes entram como "A vencer"
+   e viram "Atrasado" depois do vencimento. Promoção de lançamento: os 30 primeiros Anual/Vitalício de 30/11 a 15/12/2026. */
+const ABA_PAG = 'Pagamentos', COL_PAG = ['id','data','aluno','email','whatsapp','cidade','produto','plano','condicao','parcela','valor','situacao','vencimento','promocao','encontro presencial','confirmado em','obs'];
+const PROMO = { nome: 'Lançamento 30 • acompanhamento 2027', inicio: '2026-11-30', fim: '2026-12-15', vagas: 30, planos: ['anual','vitalicio'],
+  cidades: ['porto alegre','canoas','esteio','sapucaia do sul','sao leopoldo','novo hamburgo','viamao','guaiba'] };
+const semAcento_ = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const idOk_ = v => /^[a-z0-9]{8,24}$/.test(String(v || ''));
+function linhasPag_() { const sh = aba_(ABA_PAG, COL_PAG), v = sh.getDataRange().getValues(); return { sh, v }; }
+function corPag_(sh) { try { const n = sh.getLastRow(); if (n < 2) return; const col = COL_PAG.indexOf('situacao') + 1, r = sh.getRange(2, col, n - 1, 1), v = r.getValues();
+  r.setBackgrounds(v.map(x => [{ 'Pago': '#d4f5dd', 'Comprovante enviado': '#fff3c4', 'A vencer': '#e3edff', 'Atrasado': '#ffd6d6', 'Não recebido': '#ffd6d6' }[x[0]] || null])); } catch (e) {} }
+function pagAviso_(d) {
+  const email = txt_(d.email, 120).toLowerCase().trim(); if (!emailOk_(email) || !idOk_(d.id)) return { erro: 'dados inválidos' };
+  const { sh, v } = linhasPag_(); if (v.some(r => r[0] === d.id)) return { ok: true, status: 'ja' };
+  const tot = Math.max(1, Math.min(24, Number(d.tot) || 1)), i = Math.max(1, Math.min(tot, Number(d.i) || 1));
+  sh.appendRow([d.id, new Date(), txt_(d.nome, 80), email, soDig_(d.whatsapp), txt_(d.cidade, 60), txt_(d.prod, 100), txt_(d.plano, 20),
+    tot > 1 ? 'Parcelado ' + tot + 'x' : (d.k === 'ebook' ? 'E-book' : 'À vista'), tot > 1 ? i + '/' + tot : '', txt_(d.valor, 20), 'Comprovante enviado', '',
+    '', '', '', [d.termos ? 'Termos de Uso ' + txt_(d.termos, 20) + ' aceitos' : 'Termos não informados', d.ciente ? 'ciente da regra do encontro presencial' : ''].filter(Boolean).join(' • ')]);
+  corPag_(sh); return { ok: true, status: 'ok' };
+}
+function promoPara_(plano, cidade, quando, v) {
+  const q = hoje_(quando); if (!PROMO.planos.includes(plano) || q < PROMO.inicio || q > PROMO.fim) return null;
+  const ja = v.slice(1).filter(r => String(r[13] || '').indexOf(PROMO.nome) === 0 && (!r[9] || String(r[9]).split('/')[0] === '1')).length;
+  if (ja >= PROMO.vagas) return null;
+  return { nome: PROMO.nome + ' • vaga ' + (ja + 1) + '/' + PROMO.vagas, presencial: PROMO.cidades.includes(semAcento_(cidade)) ? 'Sim (região metropolitana)' : 'Não (só online)' };
+}
+function pagStatus_(d) {
+  if (!idOk_(d.id)) return { erro: 'dados inválidos' };
+  const { sh, v } = linhasPag_(); let i = v.findIndex(r => r[0] === d.id);
+  if (i < 1) { pagAviso_(d); const w = linhasPag_(); i = w.v.findIndex(r => r[0] === d.id); if (i < 1) return { erro: 'não encontrado' }; return pagStatus_(d); }
+  const r = v[i], ok = d.status === 'pago', parc = String(r[9] || ''), pri = !parc || parc.split('/')[0] === '1';
+  r[11] = ok ? 'Pago' : 'Não recebido'; r[15] = ok ? new Date() : ''; if (d.vencimento) r[12] = d.vencimento;
+  if (ok && pri && !r[13]) { const pr = promoPara_(String(r[7]), String(r[5]), r[1] instanceof Date ? r[1] : new Date(), v); if (pr) { r[13] = pr.nome; r[14] = pr.presencial; } }
+  if (ok && !pri && !r[13]) { const prev = v.find(x => x[3] === r[3] && String(x[13] || '').indexOf(PROMO.nome) === 0); if (prev) { r[13] = prev[13]; r[14] = prev[14]; } }
+  sh.getRange(i + 1, 1, 1, r.length).setValues([r]);
+  const [a, b] = parc.split('/').map(Number);
+  if (ok && a && b && a < b && /^\d{4}-\d{2}-\d{2}$/.test(d.prox || '')) {
+    const idn = String(r[0]).slice(0, 18) + 'p' + (a + 1);
+    if (!v.some(x => x[0] === idn)) sh.appendRow([idn, '', r[2], r[3], r[4], r[5], r[6], r[7], r[8], (a + 1) + '/' + b, r[10], 'A vencer', d.prox, r[13], r[14], '', '']);
+  }
+  corPag_(sh); return { ok: true, status: 'ok', promocao: r[13] || '', presencial: r[14] || '' };
+}
+function pagAtualizar_() { const { sh, v } = linhasPag_(), h = hoje_(); let mud = false;
+  v.forEach((r, i) => { if (i && r[11] === 'A vencer' && fmt_(r[12]) && fmt_(r[12]) < h) { sh.getRange(i + 1, 12).setValue('Atrasado'); mud = true; } }); if (mud) corPag_(sh); }
+function pagLista_() { pagAtualizar_(); const { v } = linhasPag_();
+  const L = v.slice(1).map(r => ({ id: r[0], data: fmt_(r[1]), aluno: r[2], email: r[3], cidade: r[5], produto: r[6], plano: r[7], condicao: r[8], parcela: r[9], valor: r[10], situacao: r[11], vencimento: fmt_(r[12]), promocao: r[13], presencial: r[14] }));
+  const vagas = L.filter(x => String(x.promocao).indexOf(PROMO.nome) === 0 && (!x.parcela || String(x.parcela).split('/')[0] === '1')).length;
+  return { ok: true, status: 'ok', lista: L.reverse().slice(0, 300), promo: { nome: PROMO.nome, fim: PROMO.fim, vagas: PROMO.vagas, usadas: vagas } }; }
+function secaoPagamentos_(sec) { try { pagAtualizar_(); const { v } = linhasPag_(), h = hoje_(), em3 = hoje_(new Date(Date.now() + 3 * 864e5));
+  const it = (r, t) => '<li><b>' + r[2] + '</b> • ' + r[6] + (r[9] ? ' • parcela ' + r[9] : '') + ' • ' + r[10] + ' • ' + t + '</li>';
+  const pend = v.slice(1).filter(r => r[11] === 'Comprovante enviado').map(r => it(r, 'comprovante enviado em ' + fmt_(r[1]) + ': confira e confirme pelo link no WhatsApp'));
+  const venc = v.slice(1).filter(r => r[11] === 'A vencer' && fmt_(r[12]) <= em3).map(r => it(r, 'vence em ' + fmt_(r[12])));
+  const atr = v.slice(1).filter(r => r[11] === 'Atrasado').map(r => it(r, 'venceu em ' + fmt_(r[12])));
+  return sec('💰 Pagamentos aguardando a sua confirmação', pend) + sec('📅 Parcelas vencendo em até 3 dias', venc) + sec('⚠️ Parcelas atrasadas', atr); } catch (e) { return ''; } }

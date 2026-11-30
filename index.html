@@ -166,6 +166,8 @@ footer{padding-block:28px 40px;color:var(--muted);font-size:14px;border-top:1px 
  <section id="planos">
   <div class="eyebrow">Planos</div>
   <h2>Escolha o seu plano</h2>
+  <div id="promo-lanc" style="border:2px solid #d39b1f;border-radius:14px;padding:12px 14px;margin:10px 0;background:rgba(211,155,31,.12)">🎁 <b>Lançamento: só os 30 primeiros, até 15/12/2026.</b> Quem assinar o <b>Anual</b> ou o <b>Vitalício</b> ganha acompanhamento semanal online durante 2027 e 1 encontro presencial por mês em Porto Alegre, para quem mora na região metropolitana (Porto Alegre, Canoas, Esteio, Sapucaia do Sul, São Leopoldo, Novo Hamburgo, Viamão e Guaíba). Fora da região, o acompanhamento é online.</div>
+  <script>(function(){var h=new Date(Date.now()-3*3600e3).toISOString().slice(0,10);if(h>'2026-12-15'){var e=document.getElementById('promo-lanc');e&&e.remove()}})()</script>
   <p class="muted">Pagamento direto no Pix. Envie o comprovante no WhatsApp e receba o link de ativação no seu e-mail.</p>
   <p class="muted" style="border-left:4px solid #d39b1f;padding:8px 12px;margin-top:10px">🎷 <b>Sobre o nível Avançado e o Jazz:</b> em todos os planos, eles abrem quando você conclui metade dos exercícios do Intermediário ou passa na prova prática do app, que escuta você tocando. Assim você chega ao Avançado com a base técnica que ele exige, e evolui de verdade.</p>
   <div class="plans">
@@ -183,7 +185,8 @@ footer{padding-block:28px 40px;color:var(--muted);font-size:14px;border-top:1px 
     <a class="btn primary" href="pagar/?p=anual">Pagar no Pix • Anual</a></div>
    <div class="plan"><div class="pname">Vitalício</div><div class="price">R$ 990,90 <small>pagamento único</small></div>
     <ul><li>Acesso completo para sempre</li></ul><div class="bonus">🎁 12 partituras: 4 duetos + 2 de cada formação</div>
-    <a class="btn ghost" href="pagar/?p=vitalicio">Pagar no Pix • Vitalício</a></div>
+    <a class="btn ghost" href="pagar/?p=vitalicio">Pagar no Pix • Vitalício</a>
+    <a class="btn ghost" href="pagar/?p=vitalicio2x" style="margin-top:8px">Ou em 2× de R$ 500 no Pix</a></div>
    <div class="plan"><div class="pname">Teste grátis</div><div class="price">R$ 0 <small>3 dias</small></div>
     <ul><li>Acesso completo por 3 dias</li><li>Depois, continua no plano gratuito com os primeiros exercícios</li></ul>
     <a class="btn primary" href="app/">Testar grátis agora</a></div>
@@ -236,7 +239,7 @@ footer{padding-block:28px 40px;color:var(--muted);font-size:14px;border-top:1px 
    <div class="ctas" style="margin-top:0"><a class="btn primary" href="https://wa.me/5551984168848?text=Ol%C3%A1%21%20Quero%20conhecer%20o%20MUSICALIS%2C%20o%20app%20de%20saxofone." target="_blank" rel="noopener">Chamar no WhatsApp</a></div>
   </div>
  </section>
- <footer>© MUSICALIS • Anderson Alves • Todos os direitos reservados</footer>
+ <footer><a href="termos/" style="color:inherit;font-weight:700">Termos e Condições de Uso</a> • © MUSICALIS • Anderson Alves • Todos os direitos reservados</footer>
 </div>
 <script>
 document.getElementById('copiar').addEventListener('click',async e=>{const t=document.getElementById('num').textContent;const b=e.currentTarget;

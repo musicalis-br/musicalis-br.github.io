@@ -77,7 +77,7 @@ def main():
 <a class="btn wa" target="_blank" rel="noopener" id="duvida" href="#">Tirar uma dúvida no WhatsApp</a>
 <footer>Kenny Anderson • MUSICALIS<br>WhatsApp (51) 98416-8848</footer>
 </main>
-<script src="../../confirma.js"></script>
+<script src="../../confirma.js"></script><script src="../../termos.js" defer></script>
 <script>
 const nome={nome!r};const wa=t=>'https://wa.me/5551984168848?text='+encodeURIComponent(t);
 document.getElementById('duvida').href=wa('Olá, Kenny! Aqui é '+nome+'. Tenho uma dúvida sobre o MUSICALIS {html.escape(plano)}.');

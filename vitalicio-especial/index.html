@@ -69,4 +69,4 @@ document.getElementById('duvida').href=wa('Olá, Kenny! '+(nome?'Aqui é '+nome+
  if(ok(d2)){const d=new Date(d2+'T12:00:00');document.getElementById('d2').textContent=dd(d);const l=new Date(d);l.setDate(l.getDate()-2);document.getElementById('dl').textContent=dd(l)}})();
 function copiar(n,b){const t=document.getElementById('c'+n),ok=()=>{const o=b.textContent;b.textContent='Código copiado ✓';setTimeout(()=>b.textContent=o,2500)};
  if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(ok).catch(()=>{t.select();document.execCommand('copy');ok()});else{t.select();document.execCommand('copy');ok()}}
-</script></body></html>
+</script><script src="../termos.js"></script></body></html>
