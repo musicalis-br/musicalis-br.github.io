@@ -574,7 +574,7 @@ function importData(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=ne
   catch(e){toast('Este arquivo não é um backup do MUSICALIS')}inp.value=''};r.readAsText(f)}
 async function copiarBackup(){const t=JSON.stringify(backupObj());try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Backup copiado. Cole no outro aparelho em "Colar backup".')}
 function colarBackup(){const t=($('#bk-txt')||{}).value||'';try{const res=mesclarProgresso(JSON.parse(t));toast(`Progresso recuperado: +${res.praticas} práticas, +${res.selos} selos`);setTimeout(()=>render(),400)}catch(e){toast('Texto de backup inválido')}}
-const APP_VERSAO='3.54';
+const APP_VERSAO='3.55';
 function backupCard(){return `<p style="text-align:center;font-size:12.5px;opacity:.75;margin:14px 0 0">MUSICALIS • Versão ${APP_VERSAO}</p><div class="card" style="margin-top:12px"><h3>💾 Backup do meu progresso</h3>
  <p class="sub">Guarde suas práticas, notas e selos. Ao restaurar, o app <b>junta</b> com o que já existe aqui: nada é apagado.</p>
  <button class="btn" onclick="exportData()">Salvar backup</button>
@@ -3634,5 +3634,23 @@ function recLink(){if(page!=='novasenha'||!(NS.etapa==='codigo'||_nsTentou)||$('
  m&&m.insertAdjacentHTML('afterend','<p class="tiny" style="text-align:center;margin:8px 0 0"><a id="lk-rec2" href="#" onclick="page=\'recaluno\';render();return false" style="color:inherit;font-weight:700">O código não chegou? Usar a minha senha de recuperação</a></p>')}
 {const a=nsPedir;nsPedir=async function(){await a();_nsTentou=true;recLink()}}
 {const a=render;render=function(){if(page==='recaluno'){recUsarTela();try{nav()}catch(e){}return}a();recLink()}}
+
+/* ===================== V3.55 • PLANOS CONFIRMADOS PELO PROFESSOR, EM QUALQUER APARELHO =====================
+   Alunos com pagamento confirmado pelo Anderson recebem o plano sozinhos, mesmo sem link e mesmo se a planilha falhar.
+   - a lista guarda só a impressão do e-mail (SHA-256) e a licença ASSINADA pela chave do Criador: não dá para inventar nem copiar para outro e-mail
+   - ao entrar (ou abrir o app) com o e-mail certo, o plano é aplicado e vai para a conta na planilha
+   - nunca rebaixa: quem já tem Vitalício não recebe parcelado
+   - parcelado vale até a data da próxima parcela (regra do professor); depois do pagamento, entra a licença Vitalício */
+const LIC_CONFIRMADAS={"a356f61a3f52b368b21dcb530c2a49e53509c2a85973fbec400960de75beec9a": "MUS2-V000000-WLBF-EP4A6TN3LDR5YWG5LZLPAR52NG28ADCEB6BPZ3LG5SZ2VJTHRUY2HRRW4LH57LY5RVYBJ5YBNMY53YSD42K2DM7K5EGVSLGFD5BB3WJ", "b506a0cdb04de84c583af0dc8f4a8f295cbc72772eb2c1526041d8b49f7bbd19": "MUS2-P261220-9ANN-DUQELYRNTV53J2KWJLHS4HJEH2LEQUX4FPGDUXMSXPC8L5MR97XNAUCNSAYJ7UBZH47HWSXGGDV3A57AW97FHFDCFARPEMGHADM4PVA"};
+let _preT=0;
+async function licConfirmada(){const e=ACC.session,u=curUser();if(!e||!u||isOwner()||u.role==='owner'||Date.now()-_preT<3000)return;_preT=Date.now();
+ const lic=LIC_CONFIRMADAS[await sha256('musicalis-pre|'+e)];if(!lic||u.lic===lic)return;
+ const nova=/^MUS2-V/.test(lic)?'vitalicio':'parcelado';if(u.plan==='vitalicio'&&nova!=='vitalicio')return;
+ const tinha=u.plan;if(await contaAplicarLic(e,lic)){if(typeof contaSubir==='function')contaSubir(e,true);if(tinha!==u.plan){toast('Seu plano '+(PLANOS[u.plan]||u.plan)+' está liberado 🎷',4500);render()}}}
+{const a=enterSession;enterSession=function(e){const r=a(e);setTimeout(licConfirmada,300);return r}}
+setTimeout(licConfirmada,1500);
+/* Regra do professor (02/12/2026): quem tem plano pago e ativo (Vitalício, parcelado em dia, Anual…) tem TODO o Básico e TODO o Intermediário
+   liberados, sem precisar destravar módulo por módulo. O Avançado (e o Jazz) continua só com mais da metade do Intermediário ou com a prova. */
+{const a=modUnlocked;modUnlocked=function(m){if(m&&!ehAvancado(m)&&!isOwner()&&planActive())return true;return a(m)}}
 
 </script>
