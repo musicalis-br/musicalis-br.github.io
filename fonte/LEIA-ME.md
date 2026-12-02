@@ -11,6 +11,7 @@ Ele é **montado** a partir destes arquivos. Nunca edite `../app/index.html` à 
 | `v328.css` | ajustes de tela (barra fina com o celular deitado etc.) |
 | `publica.json`, `cofre.json` | chave pública e cofre criptografado (podem ficar públicos) |
 | `planilha_apps_script.gs` | programa da planilha MUSICALIS Alunos (modelo, sem senha) |
+| `v354.js` | senha de recuperação do aluno (3º caminho, depois do código no e-mail) • planilha v8 |
 | `build.py` | monta o app: `python3 build.py 3.33` |
 | `testes/` | testes automáticos (Playwright) |
 

@@ -1,5 +1,5 @@
 /**
- * MUSICALIS • Banco de dados dos alunos + automações • versão 7 (conta em até 3 aparelhos + tabela de pagamentos)
+ * MUSICALIS • Banco de dados dos alunos + automações • versão 8 (conta em até 3 aparelhos + pagamentos + senha de recuperação do aluno)
  * Já vem preenchido: só colar no Apps Script da planilha "MUSICALIS Alunos", salvar e implantar.
  */
 const TOKEN = 'TROQUE';
@@ -56,7 +56,7 @@ function doPost(e) {
     const q = (e && e.parameter) || {};
     if (q.kiwify) { if (q.kiwify !== KIWIFY_CHAVE) return json_({ erro: 'chave inválida' }); return json_(kiwify_(d)); }
     if ((d.acao === 'lead' || d.acao === 'evento' || /^aparelho/.test(d.acao || '')) && !limite_(d.email)) return json_({ erro: 'limite de envios' });
-    if (/^(conta|senha|cofre)_/.test(d.acao || '') && !limite_('c_' + d.email)) return json_({ erro: 'limite de envios' });
+    if (/^(conta|senha|cofre|rec)_/.test(d.acao || '') && !limite_('c_' + d.email)) return json_({ erro: 'limite de envios' });
     if (d.acao === 'pag_aviso') { if (!limite_('p_' + d.email)) return json_({ erro: 'limite de envios' }); return json_(pagAviso_(d)); }
     if (d.acao === 'pag_status' || d.acao === 'pag_lista') { if (d.token !== TOKEN) return json_({ erro: 'token inválido' }); return json_(d.acao === 'pag_status' ? pagStatus_(d) : pagLista_()); }
     if (d.acao === 'conta_sal') return json_(contaSal_(d));
@@ -64,6 +64,8 @@ function doPost(e) {
     if (d.acao === 'conta_salvar') return json_(contaSalvar_(d));
     if (d.acao === 'senha_codigo') return json_(senhaCodigo_(d));
     if (d.acao === 'senha_nova') return json_(senhaNova_(d));
+    if (d.acao === 'rec_salvar') return json_(recSalvar_(d));
+    if (d.acao === 'rec_usar') return json_(recUsar_(d));
     if (d.acao === 'cofre_obter') return json_(cofreObter_(d));
     if (d.acao === 'cofre_salvar') { if (d.token !== TOKEN) return json_({ erro: 'token inválido' }); return json_(cofreSalvar_(d)); }
     if (d.acao === 'aparelho') return json_(aparelho_(d));
@@ -383,7 +385,7 @@ function aparelhosLista_() { const v = aba_(ABA_APAR, COL_APAR).getDataRange().g
 /* ================= CONTA: o mesmo e-mail e senha em todos os aparelhos do titular (v6) =================
    A senha nunca chega aqui: o app manda só o resultado do PBKDF2 (120 mil rodadas) e a planilha guarda o SHA-256 dele.
    A senha só muda quando o aluno pede "Esqueci minha senha" (código no e-mail). */
-const ABA_CONTAS = 'Contas', COL_CONTAS = ['email','sal','verificador','nome','telefone','cidade','estado','licenca','cofre','criada','atualizada','trocasSenha'];
+const ABA_CONTAS = 'Contas', COL_CONTAS = ['email','sal','verificador','nome','telefone','cidade','estado','licenca','cofre','criada','atualizada','trocasSenha','recuperacao'];
 const hexOk_ = (v, n) => new RegExp('^[a-f0-9]{' + n + '}$').test(String(v || ''));
 const sha_ = t => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t)).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
 const emailOk_ = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
@@ -418,6 +420,20 @@ function senhaNova_(d) { const email = txt_(d.email, 120).toLowerCase().trim(), 
   const r = linhaConta_(email); if (!r.c) return { ok: true, status: 'nao' };
   r.sh.getRange(r.linha, 2, 1, 2).setValues([[d.sal, sha_(d.hash)]]); r.sh.getRange(r.linha, 11, 1, 2).setValues([[new Date(), (Number(r.c.trocasSenha) || 0) + 1]]);
   evApar_(email, String(r.c.nome || ''), { acao: 'nova_senha' });
+  return { ok: true, status: 'ok', nome: String(r.c.nome || ''), telefone: String(r.c.telefone || ''), licenca: String(r.c.licenca || '') }; }
+/* senha de recuperação do aluno (v8): 3º caminho, só quando o código do e-mail não resolve.
+   O app manda só a impressão (SHA-256) da senha de recuperação; aqui fica o SHA-256 dela. Vale uma vez. */
+function recSalvar_(d) { const email = txt_(d.email, 120).toLowerCase().trim(); if (!emailOk_(email) || !hexOk_(d.hash, 64) || !hexOk_(d.rec, 64)) return { erro: 'dados inválidos' };
+  const r = linhaConta_(email); if (!r.c) return { ok: true, status: 'nao' };
+  if (sha_(d.hash) !== String(r.c.verificador)) return { ok: true, status: 'senha' };
+  r.sh.getRange(r.linha, 13).setValue(sha_(d.rec)); r.sh.getRange(r.linha, 11).setValue(new Date()); return { ok: true, status: 'ok' }; }
+function recUsar_(d) { const email = txt_(d.email, 120).toLowerCase().trim(); if (!emailOk_(email) || !hexOk_(d.rec, 64) || !hexOk_(d.hash, 64) || !hexOk_(d.sal, 32)) return { erro: 'dados inválidos' };
+  const c = CacheService.getScriptCache(), k = 'rerr_' + email, n = Number(c.get(k) || 0); if (n >= 5) return { ok: true, status: 'bloqueado' };
+  const r = linhaConta_(email); if (!r.c) return { ok: true, status: 'nao' }; if (!r.c.recuperacao) return { ok: true, status: 'semrec' };
+  if (sha_(d.rec) !== String(r.c.recuperacao)) { c.put(k, String(n + 1), 86400); return { ok: true, status: 'invalido' }; }
+  c.remove(k); c.remove('cerr_' + email);
+  r.sh.getRange(r.linha, 2, 1, 2).setValues([[d.sal, sha_(d.hash)]]); r.sh.getRange(r.linha, 11, 1, 3).setValues([[new Date(), (Number(r.c.trocasSenha) || 0) + 1, '']]);
+  evApar_(email, String(r.c.nome || ''), { acao: 'senha_recuperacao' });
   return { ok: true, status: 'ok', nome: String(r.c.nome || ''), telefone: String(r.c.telefone || ''), licenca: String(r.c.licenca || '') }; }
 /* cofre do Criador: chave cifrada com a senha dele (PBKDF2 600 mil + AES-256). Só o app do Criador grava (com o TOKEN). */
 function cofreObter_(d) { const email = txt_(d.email, 120).toLowerCase().trim(); const r = linhaConta_(email); return { ok: true, status: 'ok', cofre: r.c && r.c.cofre ? String(r.c.cofre) : '' }; }
